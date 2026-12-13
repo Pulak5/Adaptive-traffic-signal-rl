@@ -7,7 +7,7 @@ export SUMO_HOME
 
 mkdir -p nets/1x1
 
-echo "[1/3] Generating 1x1 signalized intersection network (nets/1x1/single.net.xml)..."
+echo "[1/4] Generating 1x1 signalized intersection network (nets/1x1/single.net.xml)..."
 netgenerate \
     --grid \
     --grid.number=3 \
@@ -17,7 +17,7 @@ netgenerate \
     --tls.default-type=static \
     -o nets/1x1/single.net.xml
 
-echo "[2/3] Generating uniform traffic demand (nets/1x1/uniform.rou.xml)..."
+echo "[2/4] Generating uniform traffic demand (nets/1x1/uniform.rou.xml)..."
 python "$SUMO_HOME/tools/randomTrips.py" \
     -n nets/1x1/single.net.xml \
     -r nets/1x1/uniform.rou.xml \
@@ -27,7 +27,7 @@ python "$SUMO_HOME/tools/randomTrips.py" \
     --seed 42 \
     --validate
 
-echo "[3/3] Generating bursty traffic demand (nets/1x1/bursty.rou.xml)..."
+echo "[3/4] Generating bursty traffic demand (nets/1x1/bursty.rou.xml)..."
 python "$SUMO_HOME/tools/randomTrips.py" \
     -n nets/1x1/single.net.xml \
     -r nets/1x1/bursty.rou.xml \
@@ -37,5 +37,8 @@ python "$SUMO_HOME/tools/randomTrips.py" \
     --fringe-factor 10 \
     --seed 42 \
     --validate
+
+echo "[4/4] Generating tidal rush-hour traffic demand (nets/1x1/rush_hour.rou.xml)..."
+python scripts/generate_rush_hour.py
 
 echo "Done! Generated network and route files in nets/1x1/."
