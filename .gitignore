@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+
+# SUMO generated network and route artifacts
+*.net.xml
+*.rou.xml
+*.trips.xml
+*.alt.rou.xml
+*.sumo.xml
+
+# Simulation outputs
+results/logs/*.csv
+results/checkpoints/*.zip
+results/checkpoints/*.pt
+results/plots/*.png
+
+# OS & IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
