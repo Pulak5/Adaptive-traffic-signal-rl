@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
+import sys
 from typing import Any
 
 import gymnasium as gym
@@ -10,11 +12,6 @@ import numpy as np
 from gymnasium import spaces
 
 from envs.reward_functions import diff_waiting_time_reward, negative_queue_reward
-
-try:
-    import libsumo  # type: ignore[import-not-found]
-except ImportError:
-    libsumo = None
 
 try:
     import traci  # type: ignore[import-not-found]
@@ -37,6 +34,7 @@ class SingleIntersectionEnv(gym.Env):
         max_lane_capacity: int = 30,
         use_gui: bool = False,
         reward_type: str = "diff_wait",
+        use_libsumo: bool = True,
     ) -> None:
         """Initialize the single-intersection SUMO RL environment.
 
@@ -77,9 +75,11 @@ class SingleIntersectionEnv(gym.Env):
         self.max_lane_capacity = max_lane_capacity
         self.use_gui = use_gui
         self.reward_type = reward_type
+        self.use_libsumo = use_libsumo
 
-        self._label = f"single_env_{id(self)}"
+        self._label = f"single_{os.getpid()}_{id(self)}"
         self.conn: Any = None
+        self._libsumo_active = False
         self.tls_id: str | None = None
         self._program_id: str = "0"
         self._green_phases: list[tuple[int, str]] = []
@@ -89,6 +89,10 @@ class SingleIntersectionEnv(gym.Env):
         self.current_green_phase_idx = 0
         self._total_throughput = 0
         self._phase_switches = 0
+        self._vehicle_depart_steps: dict[str, int] = {}
+        self._vehicle_waiting_times: dict[str, float] = {}
+        self._completed_travel_times: list[float] = []
+        self._step_queue_lengths: list[int] = []
 
         # Dynamically discover TLS, green phases, and controlled lanes so
         # action_space and observation_space are populated before check_env/reset.
@@ -118,31 +122,49 @@ class SingleIntersectionEnv(gym.Env):
             raise FileNotFoundError(f"SUMO route file not found: {self.route_file}")
 
         sumo_args = self._build_sumo_args(seed=seed)
-        use_traci = self.use_gui or (libsumo is None)
+        use_traci = self.use_gui or (not self.use_libsumo)
 
-        if use_traci:
-            if traci is None:
-                raise ImportError(
-                    "Neither 'libsumo' nor 'traci' could be imported. "
-                    "Ensure SUMO and its Python bindings are installed."
-                )
-            binary = "sumo-gui" if self.use_gui else "sumo"
-            traci.start([binary, *sumo_args], label=self._label)
-            return traci.getConnection(self._label)
+        if not use_traci:
+            # Lazy-import libsumo only when use_libsumo=True so C++ libs are
+            # never loaded into processes using traci (e.g., DQN/PPO).
+            sumo_tools_paths = [p for p in sys.path if p.rstrip("/").endswith("sumo/tools")]
+            if sumo_tools_paths:
+                sys.path = [p for p in sys.path if p not in sumo_tools_paths] + sumo_tools_paths
+            try:
+                import libsumo  # type: ignore[import-not-found]
+            except ImportError:
+                libsumo = None
 
-        libsumo.start(["sumo", *sumo_args])
-        return libsumo
+            if libsumo is not None:
+                sumo_cmd = ["sumo", *sumo_args]
+                if self._libsumo_active:
+                    libsumo.load(sumo_cmd[1:])
+                else:
+                    libsumo.start(sumo_cmd)
+                    self._libsumo_active = True
+                return libsumo
+
+        if traci is None:
+            raise ImportError(
+                "Neither 'libsumo' nor 'traci' could be imported. "
+                "Ensure SUMO and its Python bindings are installed."
+            )
+        binary = "sumo-gui" if self.use_gui else "sumo"
+        sumo_cmd = [binary, *sumo_args]
+        traci.start(sumo_cmd, label=self._label)
+        return traci.getConnection(self._label)
 
     def _discover_network(self) -> None:
-        """Connect briefly to SUMO to discover TLS phases, lanes, and spaces."""
+        """Connect to SUMO to discover TLS phases, lanes, and spaces."""
         conn = self._open_sumo(seed=42)
-        try:
-            self._extract_tls_metadata(conn)
-        finally:
+        self._extract_tls_metadata(conn)
+        if self.use_gui or (not self.use_libsumo) or (not self._libsumo_active):
             try:
                 conn.close()
             except Exception:
                 pass
+        else:
+            self.conn = conn
 
     def _extract_tls_metadata(self, conn: Any) -> None:
         """Extract TLS ID, green phases, incoming lanes, and Gym spaces."""
@@ -235,9 +257,28 @@ class SingleIntersectionEnv(gym.Env):
         for _ in range(num_ticks):
             if self.sim_step >= self.max_steps:
                 break
+            current_tick = self.sim_step
             self.conn.simulationStep()
             self.sim_step += 1
-            self._total_throughput += int(self.conn.simulation.getArrivedNumber())
+
+            for veh_id in self.conn.vehicle.getIDList():
+                if veh_id not in self._vehicle_depart_steps:
+                    self._vehicle_depart_steps[veh_id] = current_tick
+                acc_wait = float(self.conn.vehicle.getAccumulatedWaitingTime(veh_id))
+                prev_wait = self._vehicle_waiting_times.get(veh_id, 0.0)
+                if acc_wait > prev_wait:
+                    self._vehicle_waiting_times[veh_id] = acc_wait
+                else:
+                    self._vehicle_waiting_times.setdefault(veh_id, prev_wait)
+
+            self._step_queue_lengths.append(self._get_total_queue_length())
+
+            arrived_ids = list(self.conn.simulation.getArrivedIDList())
+            self._total_throughput += len(arrived_ids)
+            for veh_id in arrived_ids:
+                depart_step = self._vehicle_depart_steps.get(veh_id)
+                if depart_step is not None:
+                    self._completed_travel_times.append(float(current_tick - depart_step))
 
     def reset(
         self,
@@ -248,7 +289,8 @@ class SingleIntersectionEnv(gym.Env):
         """Reset the SUMO simulation and return initial observation and info."""
         _ = options
         super().reset(seed=seed)
-        self.close()
+        if self.use_gui or (not self.use_libsumo) or (not self._libsumo_active):
+            self.close()
 
         sumo_seed = int(seed) if seed is not None else 42
         self.conn = self._open_sumo(seed=sumo_seed)
@@ -259,6 +301,10 @@ class SingleIntersectionEnv(gym.Env):
         self.current_green_phase_idx = 0
         self._total_throughput = 0
         self._phase_switches = 0
+        self._vehicle_depart_steps = {}
+        self._vehicle_waiting_times = {}
+        self._completed_travel_times = []
+        self._step_queue_lengths = []
 
         assert self.tls_id is not None
         first_phase_idx, _ = self._green_phases[0]
@@ -330,6 +376,32 @@ class SingleIntersectionEnv(gym.Env):
         }
         return obs, float(reward), terminated, truncated, info
 
+    def get_episode_kpis(self) -> dict[str, float | int]:
+        """Return episode-level KPIs matching TrafficMetricsTracker."""
+        avg_waiting_time = (
+            sum(self._vehicle_waiting_times.values()) / len(self._vehicle_waiting_times)
+            if self._vehicle_waiting_times
+            else 0.0
+        )
+        avg_queue_length = (
+            sum(self._step_queue_lengths) / len(self._step_queue_lengths)
+            if self._step_queue_lengths
+            else 0.0
+        )
+        avg_travel_time = (
+            sum(self._completed_travel_times) / len(self._completed_travel_times)
+            if self._completed_travel_times
+            else 0.0
+        )
+        return {
+            "avg_waiting_time": round(avg_waiting_time, 4),
+            "avg_queue_length": round(avg_queue_length, 4),
+            "total_throughput": int(self._total_throughput),
+            "avg_travel_time": round(avg_travel_time, 4),
+            "phase_switches": int(self._phase_switches),
+            "total_steps": int(self.sim_step),
+        }
+
     def close(self) -> None:
         """Close the active SUMO connection safely."""
         if self.conn is not None:
@@ -339,3 +411,4 @@ class SingleIntersectionEnv(gym.Env):
                 pass
             finally:
                 self.conn = None
+                self._libsumo_active = False

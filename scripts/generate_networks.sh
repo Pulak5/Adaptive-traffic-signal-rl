@@ -38,7 +38,10 @@ python "$SUMO_HOME/tools/randomTrips.py" \
     --seed 42 \
     --validate
 
-echo "[4/4] Generating tidal rush-hour traffic demand (nets/1x1/rush_hour.rou.xml)..."
+echo "[4/5] Generating tidal rush-hour traffic demand (nets/1x1/rush_hour.rou.xml)..."
 python scripts/generate_rush_hour.py
 
-echo "Done! Generated network and route files in nets/1x1/."
+echo "[5/5] Generating 2x2 and 4x4 multi-intersection networks and routes..."
+python scripts/generate_multi_networks.py
+
+echo "Done! Generated 1x1, 2x2, and 4x4 network and route files."
