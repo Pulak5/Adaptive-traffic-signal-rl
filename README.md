@@ -24,17 +24,44 @@ End-to-end Reinforcement Learning and Multi-Agent Reinforcement Learning (MARL) 
 
 ## System Architecture
 
-```mermaid
-flowchart LR
-    SUMO["Eclipse SUMO Engine<br>libsumo and traci"] -->|"State and Telemetry"| ENV["RL and MARL Environments<br>Gymnasium and PettingZoo"]
-    ENV -->|"Safe Phase Actions"| SUMO
-    ENV -->|"Observations and Rewards"| AGENTS["Controllers and Agents<br>Fixed-Time, Max-Pressure, Q, DQN, PPO, IPPO, MAPPO"]
-    AGENTS -->|"Selected Phases"| ENV
-    AGENTS -->|"Checkpoints and Metrics"| EVAL["Benchmark Suite<br>CSVs and Matplotlib Plots"]
-    SUMO -->|"SSE Frame Stream"| FLASK["Flask Web Server<br>dashboard/flask_app.py"]
-    EVAL -->|"Precomputed Benchmarks"| FLASK
-    FLASK -->|"Live Canvas and Charts"| UI["Browser Dashboard<br>HiDPI HTML5 Canvas and Chart.js"]
-```
+![System Architecture](results/plots/system_architecture.png)
+
+| Tier | Components | Responsibility |
+| :--- | :--- | :--- |
+| **1. Simulation Layer** | `Eclipse SUMO`, `libsumo`, `traci` | Executes `1x1`, `2x2` (4 TLS), and `4x4` (16 TLS) grids under `Uniform`, `Rush Hour`, `Bursty`, and `Weibull-Burr` demands (`time-to-teleport="-1"`). |
+| **2. Environment & Safety Layer** | `SingleIntersectionEnv`, `DTSESingleIntersectionEnv`, `MultiIntersectionEnv` | Exposes Gymnasium / PettingZoo APIs, `75m` DTSE cell discretization, 4-neighbor context, and mandatory `3s` yellow clearance on every phase switch. |
+| **3. Agent & Policy Layer** | `Fixed-Time`, `Max-Pressure`, `Tabular Q`, `DQN`, `PPO`, `Genders-2016`, `DTSE-1D-CNN-PPO`, `IPPO`, `MAPPO` | Computes phase decisions every `5s` using analytical backpressure, value-based Q-networks, or on-policy Actor-Critic / CTDE MARL policies. |
+| **4. Evaluation & Flask Live UI Layer** | `SimulationEvaluator`, `dashboard/flask_app.py`, `sim_canvas.js` | Produces 3,600s CSV benchmarks, 300-DPI plots, and streams 1s live vehicle/signal frames via SSE to a HiDPI HTML5 Canvas + Chart.js UI. |
+
+---
+
+## Model Architectures (Paper Baseline vs. Upgraded Models)
+
+![DTSE-1D-CNN-PPO vs Genders-2016 Architecture](results/plots/dtse_model_architecture.png)
+
+### Layer-by-Layer Tensor Specifications
+
+| Model | Component | Layer / Operation | Input Shape | Output Shape |
+| :--- | :--- | :--- | :--- | :--- |
+| **Ours Improved: `DTSE-1D-CNN-PPO`** (`DTSEHybridExtractor` + SB3 `PPO`) | Spatial Reshape | Stack Presence + Speed & merge `(B, L)` | `(B, 2*L*15 + 2L + P)` | `(B*L, 2, 15)` |
+| | Spatial Conv1D-1 | `Conv1d(2 -> 16, k=3, pad=1) + ReLU` | `(B*L, 2, 15)` | `(B*L, 16, 15)` |
+| | Spatial Conv1D-2 | `Conv1d(16 -> 16, k=3, s=2, pad=1) + ReLU` | `(B*L, 16, 15)` | `(B*L, 16, 8)` |
+| | Feature Fusion | `Flatten` + Concat `[aux (2L+P)]` + `Linear -> ReLU` | `(B, 128L + 2L + P)` | `(B, 128)` |
+| | Actor Head $\pi_\theta(a \vert s)$ | `Linear(128->128) -> Tanh -> Linear(128->128) -> Tanh -> Linear(128->\|A\|)` | `(B, 128)` | `(B, \|A\|)` |
+| | Critic Head $V_\phi(s)$ | `Linear(128->128) -> Tanh -> Linear(128->128) -> Tanh -> Linear(128->1)` | `(B, 128)` | `(B, 1)` |
+| **Genders & Razavi (2016)** (`GendersDualCNNQNet`) | Dual 2D Streams | `Conv2d(1 -> 16, k=4, s=2, pad=1) + ReLU` (Presence & Speed) | `(B, 1, L, 15)` | `(B, 16, 4, 7)` *(L=8)* |
+| | 2D Conv2 + Flatten | `Conv2d(16 -> 32, k=2, s=1) + ReLU -> Flatten` | `(B, 16, 4, 7)` | `(B, 576)` each |
+| | Q-Value Head | Concat `[Pres(576), Spd(576), Phase(P)]` -> `FC(128)->FC(64)->FC(\|A\|)` | `(B, 1152 + P)` | `(B, \|A\|)` |
+| **Multi-Intersection `IPPO` & `CTDE MAPPO`** (`MARLController`) | Shared `ActorNet` | `Linear(obs_dim->128) -> Tanh -> Linear(128->128) -> Tanh -> Linear(128->act_dim)` | `(N, obs_dim)` | `(N, act_dim)` |
+| | `CriticNet` (`IPPO`) | `Linear(obs_dim->128) -> Tanh -> Linear(128->128) -> Tanh -> Linear(128->1)` | `(N, obs_dim)` | `(N,)` |
+| | `CriticNet` (`CTDE MAPPO`) | Concat `[global_state, one_hot(agent_id)]` -> `MLP [128, 128] Tanh -> Linear(1)` | `(N, global_dim + N)` | `(N,)` |
+
+### 4-Point Architectural Upgrade Breakdown
+
+1. **Per-Lane 1D Longitudinal Convolutions vs. Cross-Lane 2D Convolutions:** Genders & Razavi (2016) slide 2D `4x4` kernels vertically across unaligned lane rows, mixing unrelated compass approaches. `DTSEHybridExtractor` applies shared **1D convolutions along each lane's 15-cell longitudinal axis**, detecting approaching vehicle platoons and queue shockwaves cleanly without cross-approach interference.
+2. **Multi-Modal Spatial + Macroscopic Fusion:** Fuses cell-level `75m` DTSE presence/speed tensors with exact macroscopic lane halted ratios and vehicle densities, giving the policy both fine-grained upstream arrival awareness and exact saturation counts.
+3. **Stabilized On-Policy PPO + GAE vs. Vanilla Online Q-Learning:** Replaces unstable RMSprop online DQN with vectorized `SubprocVecEnv` **PPO + GAE** (`n_steps=1024`, `clip_range=0.2`), converging smoothly in ~200 episodes rather than 1,600+ epochs.
+4. **Starvation-Aware & Anti-Thrashing Reward Shaping:** Augments differential delay with a max-vehicle-wait starvation term (`-0.005 * max_veh_wait / 60.0`) and phase-switch penalty (`-0.03 * switched`), preventing minor-approach starvation under heavy `Weibull-Burr` surges.
 
 ---
 
