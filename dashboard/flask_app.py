@@ -31,6 +31,7 @@ def _load_benchmarks() -> dict[str, list[dict[str, Any]]]:
         "1x1": logs_dir / "single_intersection_benchmark.csv",
         "2x2": logs_dir / "multi_intersection_2x2_benchmark.csv",
         "4x4": logs_dir / "multi_intersection_4x4_benchmark.csv",
+        "paper": logs_dir / "paper_comparison_benchmark.csv",
     }
     out: dict[str, list[dict[str, Any]]] = {}
     for grid, csv_path in mapping.items():
@@ -53,9 +54,22 @@ def api_meta() -> Response:
     """Return available grids, scenarios, trained checkpoints, and benchmarks."""
     grids = [g for g in ("1x1", "2x2", "4x4") if (PROJECT_ROOT / "nets" / g).exists()]
     scenarios_by_grid = {
-        "1x1": ["uniform", "rush_hour", "bursty"],
+        "1x1": ["uniform", "rush_hour", "bursty", "weibull_burr"],
         "2x2": ["uniform", "rush_hour"],
         "4x4": ["uniform", "rush_hour"],
+    }
+    agents_by_grid = {
+        "1x1": [
+            "Fixed-Time",
+            "Max-Pressure",
+            "Tabular Q",
+            "DQN",
+            "PPO",
+            "Genders-2016 (DTSE-2D-CNN-DQN)",
+            "Ours Improved (DTSE-1D-CNN-PPO)",
+        ],
+        "2x2": ["Fixed-Time", "Max-Pressure", "IPPO", "MAPPO"],
+        "4x4": ["Fixed-Time", "Max-Pressure", "IPPO", "MAPPO"],
     }
     ckpt_dir = PROJECT_ROOT / "results" / "checkpoints"
     checkpoints = (
@@ -67,6 +81,7 @@ def api_meta() -> Response:
         {
             "grids": grids,
             "scenarios": scenarios_by_grid,
+            "agents": agents_by_grid,
             "checkpoints": checkpoints,
             "benchmarks": _load_benchmarks(),
         }

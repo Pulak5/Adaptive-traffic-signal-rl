@@ -1,0 +1,25 @@
+Scenario,Agent,Avg Waiting Time (s),Avg Queue Length (veh),Total Throughput (veh),Avg Travel Time (s),Phase Switches
+Uniform,Fixed-Time,22.37,4.53,2326,111.76,109
+Uniform,Max-Pressure,17.62,1.67,2326,106.06,337
+Uniform,Our MLP-DQN,18.06,1.88,2329,107.31,517
+Uniform,Our MLP-PPO,17.37,1.44,2330,106.6,703
+Uniform,Genders-2016 (DTSE-2D-CNN-DQN),17.84,1.75,2333,103.99,400
+Uniform,Ours Improved (DTSE-1D-CNN-PPO),17.62,1.9,2333,106.35,394
+Rush Hour,Fixed-Time,26.39,45.84,2224,135.95,109
+Rush Hour,Max-Pressure,20.95,22.01,2404,131.46,267
+Rush Hour,Our MLP-DQN,19.34,15.8,2271,192.08,584
+Rush Hour,Our MLP-PPO,16.29,15.71,2471,132.7,490
+Rush Hour,Genders-2016 (DTSE-2D-CNN-DQN),22.59,60.75,1784,121.79,210
+Rush Hour,Ours Improved (DTSE-1D-CNN-PPO),13.17,63.07,1662,79.82,142
+Bursty,Fixed-Time,23.42,6.74,2979,113.81,109
+Bursty,Max-Pressure,18.48,2.83,2985,108.32,389
+Bursty,Our MLP-DQN,20.04,3.68,2980,112.63,563
+Bursty,Our MLP-PPO,18.95,2.58,2983,110.9,696
+Bursty,Genders-2016 (DTSE-2D-CNN-DQN),19.43,3.23,2994,107.68,394
+Bursty,Ours Improved (DTSE-1D-CNN-PPO),20.58,4.28,2982,112.33,389
+Weibull-Burr (Paper 2016),Fixed-Time,14.82,9.49,2326,60.42,109
+Weibull-Burr (Paper 2016),Max-Pressure,6.78,4.2,2325,52.5,400
+Weibull-Burr (Paper 2016),Our MLP-DQN,21.69,24.9,2176,166.94,513
+Weibull-Burr (Paper 2016),Our MLP-PPO,7.0,4.42,2320,57.07,661
+Weibull-Burr (Paper 2016),Genders-2016 (DTSE-2D-CNN-DQN),10.49,69.52,1615,46.4,180
+Weibull-Burr (Paper 2016),Ours Improved (DTSE-1D-CNN-PPO),10.05,6.33,2321,59.8,455

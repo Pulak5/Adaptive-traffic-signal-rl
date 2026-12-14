@@ -266,6 +266,20 @@ class LiveSumoSimulator:
                 if not ckpt.exists():
                     raise FileNotFoundError(f"Checkpoint not found: {ckpt}")
                 return PPO.load(str(ckpt), device="cpu"), False
+            if agent_name == "Genders-2016 (DTSE-2D-CNN-DQN)":
+                from agents.genders_dqn import GendersDQTSCAAgent
+
+                ckpt = self.ckpt_dir / "genders_dqn_single.pt"
+                if not ckpt.exists():
+                    raise FileNotFoundError(f"Checkpoint not found: {ckpt}")
+                return GendersDQTSCAAgent.load(ckpt, device="cpu"), True
+            if agent_name == "Ours Improved (DTSE-1D-CNN-PPO)":
+                from agents.dtse_ppo import load_dtse_ppo
+
+                ckpt = self.ckpt_dir / "dtse_ppo_single.zip"
+                if not ckpt.exists():
+                    raise FileNotFoundError(f"Checkpoint not found: {ckpt}")
+                return load_dtse_ppo(ckpt), False
             raise ValueError(f"Agent '{agent_name}' is not supported on grid '1x1'.")
 
         if agent_name in ("IPPO", "MAPPO"):
@@ -350,16 +364,32 @@ class LiveSumoSimulator:
         step_delay_ms: int,
         stop_event: threading.Event,
     ) -> Generator[dict[str, Any], None, None]:
-        """Stream 1x1 Tabular Q, DQN, or PPO tick by tick with 5s decisions & 3s yellow."""
-        from envs.sumo_single_env import SingleIntersectionEnv
-
-        env = SingleIntersectionEnv(
-            sumocfg_path=str(sumocfg),
-            route_file=str(route_file),
-            max_steps=max_steps,
-            use_gui=False,
-            use_libsumo=use_libsumo,
+        """Stream 1x1 RL agent tick by tick with 5s decisions & 3s yellow."""
+        is_dtse = agent_name in (
+            "Genders-2016 (DTSE-2D-CNN-DQN)",
+            "Ours Improved (DTSE-1D-CNN-PPO)",
         )
+        if is_dtse:
+            from envs.sumo_dtse_env import DTSESingleIntersectionEnv
+
+            env: Any = DTSESingleIntersectionEnv(
+                sumocfg_path=str(sumocfg),
+                route_file=str(route_file),
+                max_steps=max_steps,
+                reward_mode="paper_delay" if agent_name.startswith("Genders") else "fair_hybrid",
+                use_gui=False,
+                use_libsumo=use_libsumo,
+            )
+        else:
+            from envs.sumo_single_env import SingleIntersectionEnv
+
+            env = SingleIntersectionEnv(
+                sumocfg_path=str(sumocfg),
+                route_file=str(route_file),
+                max_steps=max_steps,
+                use_gui=False,
+                use_libsumo=use_libsumo,
+            )
         tracker = TrafficMetricsTracker()
         try:
             obs, _ = env.reset(seed=42)
@@ -393,7 +423,7 @@ class LiveSumoSimulator:
                 else:
                     if steps_since_decision >= decision_interval:
                         obs = env._get_observation()
-                        if agent_name == "Tabular Q":
+                        if agent_name in ("Tabular Q", "Genders-2016 (DTSE-2D-CNN-DQN)"):
                             act = int(model.predict(obs, deterministic=True))
                         else:
                             raw_act, _ = model.predict(obs, deterministic=True)

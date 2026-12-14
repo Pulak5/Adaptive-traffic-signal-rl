@@ -60,7 +60,15 @@
   let benchQueueChart = null;
 
   const AGENTS_BY_GRID = {
-    "1x1": ["Fixed-Time", "Max-Pressure", "Tabular Q", "DQN", "PPO"],
+    "1x1": [
+      "Fixed-Time",
+      "Max-Pressure",
+      "Tabular Q",
+      "DQN",
+      "PPO",
+      "Genders-2016 (DTSE-2D-CNN-DQN)",
+      "Ours Improved (DTSE-1D-CNN-PPO)",
+    ],
     "2x2": ["Fixed-Time", "Max-Pressure", "IPPO", "MAPPO"],
     "4x4": ["Fixed-Time", "Max-Pressure", "IPPO", "MAPPO"],
   };
@@ -516,11 +524,17 @@
     scenarios.forEach((sc) => {
       const opt = document.createElement("option");
       opt.value = sc;
-      opt.textContent = sc.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      opt.textContent =
+        sc === "weibull_burr"
+          ? "Weibull-Burr (Paper 2016)"
+          : sc.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
       scenarioSelect.appendChild(opt);
     });
 
-    const agents = AGENTS_BY_GRID[grid] || ["Fixed-Time", "Max-Pressure"];
+    const agents =
+      (metaCache.agents && metaCache.agents[grid]) ||
+      AGENTS_BY_GRID[grid] ||
+      ["Fixed-Time", "Max-Pressure"];
     agentSelect.innerHTML = "";
     agents.forEach((ag) => {
       const opt = document.createElement("option");
@@ -679,7 +693,7 @@
     });
 
     const agents = [...new Set(rows.map((r) => r["Agent"]))];
-    const palette = ["#64748b", "#38bdf8", "#10b981", "#f97316", "#818cf8"];
+    const palette = ["#64748b", "#38bdf8", "#f97316", "#818cf8", "#ef4444", "#10b981"];
 
     function buildDatasets(metricKey) {
       return agents.map((ag, idx) => ({
@@ -727,6 +741,8 @@
       ["Tabular Q", "tabular_q_single.npz"],
       ["DQN", "dqn_single.zip"],
       ["PPO", "ppo_single.zip"],
+      ["Genders-2016", "genders_dqn_single.pt"],
+      ["DTSE-PPO", "dtse_ppo_single.zip"],
       ["IPPO 2x2", "ippo_2x2.pt"],
       ["MAPPO 2x2", "mappo_2x2.pt"],
       ["IPPO 4x4", "ippo_4x4.pt"],
