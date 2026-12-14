@@ -27,6 +27,7 @@ def _run_netgenerate(grid_number: int, net_path: Path) -> None:
         "--grid",
         f"--grid.number={grid_number}",
         "--grid.length=250",
+        "--grid.attach-length=250",
         "--default.lanenumber=2",
         "--tls.guess=true",
         "--tls.default-type=static",
@@ -40,6 +41,8 @@ def _collect_cross_grid_pairs(net_path: Path) -> dict[str, list[tuple[str, str]]
     """Dynamically discover valid NS and EW cross-grid (from_edge, to_edge) pairs."""
     net = sumolib.net.readNet(str(net_path))
     edges = [e for e in net.getEdges() if not e.isSpecial()]
+    src_edges = [e for e in edges if len(e.getIncoming()) == 0] or edges
+    dst_edges = [e for e in edges if len(e.getOutgoing()) == 0] or edges
 
     xs = [n.getCoord()[0] for n in net.getNodes()]
     ys = [n.getCoord()[1] for n in net.getNodes()]
@@ -49,9 +52,9 @@ def _collect_cross_grid_pairs(net_path: Path) -> dict[str, list[tuple[str, str]]
 
     pairs: dict[str, list[tuple[str, str]]] = {"NS": [], "EW": []}
 
-    for src in edges:
+    for src in src_edges:
         sx, sy = src.getFromNode().getCoord()
-        for dst in edges:
+        for dst in dst_edges:
             if src.getID() == dst.getID():
                 continue
             dx, dy = dst.getToNode().getCoord()
