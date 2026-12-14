@@ -1,0 +1,2 @@
+avg_waiting_time,avg_queue_length,total_throughput,avg_travel_time,phase_switches,total_steps
+22.0471,4.3142,2326,108.7124,109,3600

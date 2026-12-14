@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adaptive Traffic Signal Control — RL &amp; MARL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <span class="dot-g"></span>
+        <span class="dot-y"></span>
+        <span class="dot-r"></span>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <h1>Adaptive Traffic Signal Control</h1>
+          <span class="pill-tag">RL &amp; MARL</span>
+        </div>
+        <p class="subtitle">Eclipse SUMO Live Telemetry &amp; Multi-Grid Benchmark Platform</p>
+      </div>
+    </div>
+
+    <nav class="segmented-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="liveTab" role="tab">Live Simulation</button>
+      <button class="tab-btn" data-tab="benchTab" role="tab">Benchmark Explorer</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: LIVE SIMULATION -->
+    <section id="liveTab" class="tab-panel active">
+      <div class="live-grid">
+        <!-- Left Control Sidebar -->
+        <aside class="glass-panel controls-panel">
+          <div class="panel-header">
+            <h2>Simulation Controls</h2>
+          </div>
+
+          <div class="form-group">
+            <label for="gridSelect">Grid Topology</label>
+            <select id="gridSelect">
+              <option value="1x1">1x1 — Single Intersection</option>
+              <option value="2x2">2x2 — 4 Intersections</option>
+              <option value="4x4">4x4 — 16 Intersections</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="scenarioSelect">Traffic Demand</label>
+            <select id="scenarioSelect"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="agentSelect">Controller</label>
+            <select id="agentSelect"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="durationSelect">Episode Horizon</label>
+            <select id="durationSelect">
+              <option value="300">300s (5 min)</option>
+              <option value="600" selected>600s (10 min)</option>
+              <option value="1200">1200s (20 min)</option>
+              <option value="3600">3600s (1 hr)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Playback Speed</label>
+            <div class="speed-group" id="speedGroup" role="group" aria-label="Playback Speed">
+              <button type="button" class="speed-btn" data-speed="1">1x</button>
+              <button type="button" class="speed-btn active" data-speed="2">2x</button>
+              <button type="button" class="speed-btn" data-speed="5">5x</button>
+              <button type="button" class="speed-btn" data-speed="10">10x</button>
+            </div>
+          </div>
+
+          <div class="action-stack">
+            <button id="startBtn" class="btn btn-primary">Run Simulation</button>
+            <button id="stopBtn" class="btn btn-stop" disabled>Stop</button>
+          </div>
+
+          <div class="sidebar-section">
+            <h3>Legend</h3>
+            <div class="legend-pills">
+              <span class="legend-pill"><i class="swatch moving"></i>Moving</span>
+              <span class="legend-pill"><i class="swatch halted"></i>Halted</span>
+              <span class="legend-pill"><i class="swatch sig-g"></i>Green</span>
+              <span class="legend-pill"><i class="swatch sig-y"></i>Yellow</span>
+              <span class="legend-pill"><i class="swatch sig-r"></i>Red</span>
+            </div>
+          </div>
+
+          <div class="sidebar-section">
+            <h3>Model Checkpoints</h3>
+            <div id="ckptBadges" class="ckpt-badges"></div>
+          </div>
+        </aside>
+
+        <!-- Center Viewport & Telemetry -->
+        <div class="viewport-col">
+          <div class="glass-panel canvas-card">
+            <div class="canvas-viewport" id="canvasViewport">
+              <!-- Floating Top-Left HUD -->
+              <div class="floating-hud">
+                <div class="hud-pill status-pill">
+                  <span id="statusDot" class="status-dot idle"></span>
+                  <strong id="hudStatus">Idle</strong>
+                </div>
+                <div class="hud-pill">Time <strong id="hudTime" class="mono">0s</strong></div>
+                <div class="hud-pill">Vehicles <strong id="hudVehicles" class="mono">0</strong></div>
+                <div class="hud-pill">Throughput <strong id="hudThroughput" class="mono">0</strong></div>
+                <div class="hud-pill">Avg Wait <strong id="hudWait" class="mono">0.00s</strong></div>
+              </div>
+
+              <canvas id="simCanvas"></canvas>
+
+              <!-- Floating Bottom-Right Map Toolbar -->
+              <div class="map-toolbar">
+                <select id="focusJunctionSelect" class="focus-select" title="Focus Junction">
+                  <option value="">Focus Junction…</option>
+                </select>
+                <div class="zoom-controls">
+                  <button type="button" id="zoomOutBtn" class="tool-btn" title="Zoom Out">−</button>
+                  <span id="zoomBadge" class="zoom-badge mono">100%</span>
+                  <button type="button" id="zoomInBtn" class="tool-btn" title="Zoom In">+</button>
+                  <button type="button" id="zoomFitBtn" class="tool-btn tool-fit" title="Fit Network">Fit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4-Card KPI Strip -->
+          <div class="kpi-row">
+            <div class="glass-panel kpi-card">
+              <span class="kpi-label">Avg Waiting Time</span>
+              <strong id="kpiWait" class="kpi-val mono">0.00<span class="unit">s</span></strong>
+            </div>
+            <div class="glass-panel kpi-card">
+              <span class="kpi-label">Avg Queue Length</span>
+              <strong id="kpiQueue" class="kpi-val mono">0.00<span class="unit">veh</span></strong>
+            </div>
+            <div class="glass-panel kpi-card">
+              <span class="kpi-label">Total Throughput</span>
+              <strong id="kpiThroughput" class="kpi-val mono">0<span class="unit">veh</span></strong>
+            </div>
+            <div class="glass-panel kpi-card">
+              <span class="kpi-label">Phase Switches</span>
+              <strong id="kpiSwitches" class="kpi-val mono">0</strong>
+            </div>
+          </div>
+
+          <!-- Live Chart.js Telemetry -->
+          <div class="glass-panel chart-panel">
+            <div class="panel-header">
+              <h3>Real-Time Telemetry</h3>
+              <span class="chart-hint">Queue Length (veh) vs. Cumulative Throughput (veh)</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="liveChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BENCHMARK EXPLORER -->
+    <section id="benchTab" class="tab-panel">
+      <div class="glass-panel bench-panel">
+        <div class="bench-header">
+          <div>
+            <h2>Full-Episode (3,600s) Benchmark Explorer</h2>
+            <p class="subtitle">Best-performing controller per scenario &amp; metric highlighted in emerald</p>
+          </div>
+          <div class="bench-controls">
+            <label for="benchGridSelect">Grid</label>
+            <select id="benchGridSelect">
+              <option value="1x1">1x1 — Single Intersection</option>
+              <option value="2x2">2x2 — Arterial Grid</option>
+              <option value="4x4">4x4 — City Grid</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="benchTable">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Agent</th>
+                <th>Avg Waiting Time (s)</th>
+                <th>Avg Queue Length (veh)</th>
+                <th>Total Throughput (veh)</th>
+                <th>Avg Travel Time (s)</th>
+                <th>Phase Switches</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="bench-charts">
+          <div class="glass-panel chart-subpanel">
+            <h3>Average Waiting Time (s)</h3>
+            <div class="chart-wrap"><canvas id="benchWaitChart"></canvas></div>
+          </div>
+          <div class="glass-panel chart-subpanel">
+            <h3>Average Queue Length (veh)</h3>
+            <div class="chart-wrap"><canvas id="benchQueueChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/sim_canvas.js') }}"></script>
+</body>
+</html>

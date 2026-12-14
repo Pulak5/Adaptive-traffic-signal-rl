@@ -1,0 +1,16 @@
+Scenario,Agent,Avg Waiting Time (s),Avg Queue Length (veh),Total Throughput (veh),Avg Travel Time (s),Phase Switches
+Uniform,Fixed-Time,22.05,4.31,2326,108.71,109
+Uniform,Max-Pressure,17.62,1.67,2326,106.06,337
+Uniform,Tabular Q,17.73,1.5,2334,104.35,517
+Uniform,DQN,17.8,1.81,2331,104.74,515
+Uniform,PPO,17.19,1.33,2333,103.83,705
+Rush Hour,Fixed-Time,26.39,45.84,2224,135.95,109
+Rush Hour,Max-Pressure,20.95,22.01,2404,131.46,267
+Rush Hour,Tabular Q,15.99,28.89,2237,154.8,340
+Rush Hour,DQN,16.74,13.94,2212,193.48,597
+Rush Hour,PPO,16.48,15.35,2446,135.29,493
+Bursty,Fixed-Time,23.42,6.74,2979,113.81,109
+Bursty,Max-Pressure,18.48,2.83,2985,108.32,389
+Bursty,Tabular Q,18.84,2.55,2991,107.43,539
+Bursty,DQN,19.75,3.42,2993,109.81,565
+Bursty,PPO,18.67,2.36,2989,107.74,699

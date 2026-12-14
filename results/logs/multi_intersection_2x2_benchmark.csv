@@ -1,0 +1,9 @@
+Scenario,Agent,Avg Waiting Time (s),Avg Queue Length (veh),Total Throughput (veh),Avg Travel Time (s),Phase Switches
+Uniform,Fixed-Time,20.25,10.21,1768,110.51,119.75
+Uniform,Max-Pressure,7.6,3.61,1777,95.61,287.0
+Uniform,IPPO,7.75,3.67,1774,95.05,247.5
+Uniform,MAPPO,8.71,4.12,1775,95.81,208.75
+Rush Hour,Fixed-Time,33.54,35.57,2709,155.95,119.75
+Rush Hour,Max-Pressure,21.42,20.56,2714,145.25,354.25
+Rush Hour,IPPO,24.14,27.58,2669,164.06,315.5
+Rush Hour,MAPPO,22.09,20.44,2731,139.71,309.0
