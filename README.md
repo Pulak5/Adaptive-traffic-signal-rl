@@ -10,8 +10,6 @@
 
 End-to-end Reinforcement Learning and Multi-Agent Reinforcement Learning (MARL) framework for Adaptive Traffic Signal Control (ATSC) in **Eclipse SUMO**. The project scales from a single 4-way intersection (`1x1`) to interconnected `2x2` (4 intersections) and `4x4` (16 intersections) urban road networks, benchmarked against analytical **Fixed-Time** and **Max-Pressure** controllers and served through a real-time **Flask + HTML5 Canvas** simulation dashboard.
 
-Repository: [`Pulak5/adaptive-traffic-signal-rl`](https://github.com/Pulak5/adaptive-traffic-signal-rl)
-
 ---
 
 ## Key Highlights
