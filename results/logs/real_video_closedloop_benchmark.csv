@@ -1,0 +1,13 @@
+Video,Agent,Avg Waiting Time (s),Avg Queue Length (veh),Total Throughput (veh),Avg Travel Time (s),Phase Switches
+overhead_4way,Fixed-Time,43.5,27.36,162,131.85,10
+overhead_4way,Max-Pressure,18.43,13.42,162,78.29,1
+overhead_4way,Our MLP-DQN,19.2,0.86,162,89.04,687
+overhead_4way,Our MLP-PPO,16.68,0.73,162,74.96,683
+overhead_4way,Genders-2016 (DTSE-2D-CNN-DQN),96.82,118.27,4,42.75,4
+overhead_4way,Ours Improved (DTSE-1D-CNN-PPO),67.09,101.79,57,52.54,10
+intersection,Fixed-Time,3.0,0.03,1,43.0,2
+intersection,Max-Pressure,0.0,0.0,1,34.0,0
+intersection,Our MLP-DQN,4.0,0.0,1,47.0,720
+intersection,Our MLP-PPO,4.0,0.0,1,47.0,720
+intersection,Genders-2016 (DTSE-2D-CNN-DQN),0.0,0.0,1,41.0,3
+intersection,Ours Improved (DTSE-1D-CNN-PPO),0.0,0.0,1,38.0,0

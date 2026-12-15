@@ -1,0 +1,9 @@
+Video,Agent,Frames,Vehicles Tracked,RL Queue Served,Fixed-Time Queue Served,Queue Service Gain (%),Starvation Events,Phase Switches
+overhead_4way,Genders-2016 (DTSE-2D-CNN-DQN),2819,162,169,42,302.38,0,4
+overhead_4way,Ours Improved (DTSE-1D-CNN-PPO),2819,162,99,42,135.71,0,4
+overhead_4way,Our MLP-DQN,2819,162,141,42,235.71,0,3
+overhead_4way,Our MLP-PPO,2819,162,105,42,150.0,0,4
+intersection,Genders-2016 (DTSE-2D-CNN-DQN),2467,1,0,0,0.0,0,1
+intersection,Ours Improved (DTSE-1D-CNN-PPO),2467,1,0,0,0.0,0,0
+intersection,Our MLP-DQN,2467,1,0,0,0.0,0,11
+intersection,Our MLP-PPO,2467,1,0,0,0.0,0,11

@@ -178,6 +178,49 @@ On the paper's non-Poisson **`Weibull-Burr (Paper 2016)`** demand, **`Ours Impro
 
 ![Paper vs Ours Comparison](results/plots/paper_vs_ours_comparison.png)
 
+### Real-World Aerial Video Validation (`YOLOv8 + ByteTrack + Real-to-Sim`)
+
+To validate sim-to-real transfer beyond synthetic SUMO flows, we built a two-stage computer-vision evaluation pipeline on real-world aerial intersection footage:
+
+- **Stage 1 — Open-Loop Vision Shadow Mode (`vision/video_rl_runner.py`):** Runs `YOLOv8n + ByteTrack` vehicle detection and multi-object tracking on overhead footage, warps pixel coordinates into a `75m` top-down meter frame via calibrated perspective homography (`vision/lane_calibrator.py`), constructs live DTSE and lane-telemetry observations, and evaluates counterfactual queue service against a `30s` `Fixed-Time` controller with mandatory `3s` yellow safety transitions.
+- **Stage 2 — Closed-Loop "Real-to-Sim" Digital Twin (`nets/1x1/real_*.rou.xml`):** Exports exact real-world vehicle arrival timestamps, vehicle classes, and turning trajectories extracted from the drone footage into SUMO route files so every controller is evaluated in closed-loop physics (measuring true waiting time, queue length, travel time, and throughput).
+
+https://github.com/Pulak5/Adaptive-traffic-signal-rl/raw/main/results/plots/real_video_best_demo.mp4
+
+*Annotated live inference clip (`overhead_4way` / **Our MLP-PPO**): **+150.0% queue service gain** over `30s` Fixed-Time (`105` vs. `42` queued vehicles served) with **0 starvation events**.*
+
+#### Table A — Open-Loop Vision Shadow Mode Across Real Intersections
+
+| Video | Agent | Frames | Vehicles Tracked | RL Queue Served | Fixed-Time Queue Served | Queue Service Gain (%) | Starvation Events | Phase Switches |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **overhead_4way** | **Genders-2016 (DTSE-2D-CNN-DQN)** | 2819 | 162 | **169** | 42 | **+302.38%** | 0 | 4 |
+| **overhead_4way** | Ours Improved (DTSE-1D-CNN-PPO) | 2819 | 162 | 99 | 42 | +135.71% | 0 | 4 |
+| **overhead_4way** | Our MLP-DQN | 2819 | 162 | 141 | 42 | +235.71% | 0 | 3 |
+| **overhead_4way** | Our MLP-PPO | 2819 | 162 | 105 | 42 | +150.00% | 0 | 4 |
+| **intersection** | Genders-2016 (DTSE-2D-CNN-DQN) | 2467 | 1 | 0 | 0 | 0.00% | 0 | 1 |
+| **intersection** | Ours Improved (DTSE-1D-CNN-PPO) | 2467 | 1 | 0 | 0 | 0.00% | 0 | 0 |
+| **intersection** | Our MLP-DQN | 2467 | 1 | 0 | 0 | 0.00% | 0 | 11 |
+| **intersection** | Our MLP-PPO | 2467 | 1 | 0 | 0 | 0.00% | 0 | 11 |
+
+#### Table B — Closed-Loop SUMO Digital Twin on Extracted Real Arrival Traces
+
+| Video | Agent | Avg Waiting Time (s) | Avg Queue Length (veh) | Total Throughput (veh) | Avg Travel Time (s) | Phase Switches |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **overhead_4way** | Fixed-Time | 43.50 | 27.36 | **162** | 131.85 | 10 |
+| **overhead_4way** | Max-Pressure | 18.43 | 13.42 | **162** | 78.29 | 1 |
+| **overhead_4way** | Our MLP-DQN | 19.20 | 0.86 | **162** | 89.04 | 687 |
+| **overhead_4way** | **Our MLP-PPO** | **16.68** | **0.73** | **162** | 74.96 | 683 |
+| **overhead_4way** | Genders-2016 (DTSE-2D-CNN-DQN) | 96.82 | 118.27 | 4 | **42.75** | 4 |
+| **overhead_4way** | Ours Improved (DTSE-1D-CNN-PPO) | 67.09 | 101.79 | 57 | 52.54 | 10 |
+| **intersection** | Fixed-Time | 3.00 | 0.03 | **1** | 43.00 | 2 |
+| **intersection** | Max-Pressure | **0.00** | **0.00** | **1** | **34.00** | 0 |
+| **intersection** | Our MLP-DQN | 4.00 | **0.00** | **1** | 47.00 | 720 |
+| **intersection** | Our MLP-PPO | 4.00 | **0.00** | **1** | 47.00 | 720 |
+| **intersection** | Genders-2016 (DTSE-2D-CNN-DQN) | **0.00** | **0.00** | **1** | 41.00 | 3 |
+| **intersection** | Ours Improved (DTSE-1D-CNN-PPO) | **0.00** | **0.00** | **1** | 38.00 | 0 |
+
+![Real-World Aerial Video Benchmark](results/plots/real_video_benchmark.png)
+
 ### Key Engineering Insights
 
 1. **PPO Generalizes Under Zero-Shot Surges:** On `1x1` Rush Hour, PPO achieves the highest throughput (`2,446` vehicles) and maintains low travel time (`135.29s`), whereas off-policy DQN suffers directional starvation (`193.48s` travel time and `2,212` throughput).
@@ -193,15 +236,26 @@ Adaptive-traffic-signal-rl/
 ├── agents/
 │   ├── fixed_time.py            # 1x1 Fixed-Time baseline controller
 │   ├── max_pressure.py          # 1x1 Max-Pressure backpressure controller
+│   ├── baselines.py             # Gymnasium Fixed-Time & Max-Pressure policies
 │   ├── tabular_q.py             # Discretized Tabular Q-Learning agent
 │   ├── dqn_agent.py             # Stable-Baselines3 DQN wrapper
 │   ├── ppo_agent.py             # Vectorized Stable-Baselines3 PPO wrapper
+│   ├── genders_dqn.py           # Genders & Razavi (2016) DTSE 2D-CNN DQTSCA
+│   ├── dtse_ppo.py              # Hybrid Spatial-1D-CNN PPO (DTSEHybridExtractor)
 │   ├── multi_baselines.py       # Multi-grid Fixed-Time & Max-Pressure policies
 │   └── marl_agent.py            # PyTorch Parameter-Sharing IPPO & CTDE MAPPO
+├── configs/
+│   ├── video_lanes_default.json # Default 8-lane normalized ROI polygons
+│   └── lanes_*.json             # Per-video calibrated homography lane configs
 ├── envs/
 │   ├── reward_functions.py      # Modular waiting-time & queue reward functions
+│   ├── dtse_builder.py          # 75m / 5m-cell DTSE spatial tensor extractor
 │   ├── sumo_single_env.py       # 1x1 Gymnasium environment (libsumo/traci)
+│   ├── sumo_dtse_env.py         # 1x1 DTSE Gymnasium environment
 │   └── sumo_multi_env.py        # 2x2 & 4x4 PettingZoo ParallelEnv
+├── vision/
+│   ├── lane_calibrator.py       # Perspective homography & interactive ROI setup
+│   └── video_rl_runner.py       # YOLOv8 + ByteTrack inference & SUMO route export
 ├── evaluation/
 │   ├── metrics.py               # Step-level & episode KPI tracker
 │   └── evaluator.py             # Baseline simulation harness
@@ -226,7 +280,12 @@ Adaptive-traffic-signal-rl/
 │   ├── train_single.py          # Train Tabular Q, DQN, or PPO
 │   ├── evaluate_single.py       # Evaluate & plot 1x1 benchmarks
 │   ├── train_marl.py            # Train IPPO or MAPPO on 2x2 / 4x4
-│   └── evaluate_marl.py         # Evaluate & plot 2x2 / 4x4 benchmarks
+│   ├── evaluate_marl.py         # Evaluate & plot 2x2 / 4x4 benchmarks
+│   ├── generate_weibull_burr.py # Genders-2016 Weibull/Burr arrival generator
+│   ├── compare_with_paper.py    # Train & benchmark Genders-2016 vs. DTSE-PPO
+│   ├── generate_architecture_diagrams.py # Generate 300-DPI architecture PNGs
+│   ├── test_on_video.py         # Single-video YOLOv8 + RL inference CLI
+│   └── benchmark_real_videos.py # Multi-video Open-Loop & Closed-Loop benchmark
 ├── results/
 │   ├── checkpoints/             # Saved .npz, .zip, and .pt checkpoints
 │   ├── logs/                    # Benchmark & training CSVs
@@ -293,3 +352,16 @@ PYTHONPATH=. python dashboard/flask_app.py
 ```
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser to run live animated simulations with interactive zoom/pan, junction focus, real-time telemetry charts, and benchmark exploration.
+
+### 6. Real-World Video Inference & Benchmark
+
+```bash
+# Run interactive lane ROI calibration & inference on a single intersection video
+PYTHONPATH=. python scripts/test_on_video.py \
+  --video data/videos/overhead_4way.mp4 \
+  --agent ppo \
+  --calibrate
+
+# Run full 2-stage benchmark (Open-Loop Vision + Closed-Loop SUMO) across all videos
+PYTHONPATH=. python scripts/benchmark_real_videos.py
+```

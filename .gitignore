@@ -29,6 +29,7 @@ Thumbs.db
 data/videos/
 results/videos/
 *.mp4
+!results/plots/real_video_best_demo.mp4
 *.avi
 *.mov
 yolov8*.pt
