@@ -26,3 +26,9 @@ results/checkpoints/*.npz
 .idea/
 .DS_Store
 Thumbs.db
+data/videos/
+results/videos/
+*.mp4
+*.avi
+*.mov
+yolov8*.pt
