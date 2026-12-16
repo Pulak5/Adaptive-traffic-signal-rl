@@ -14,12 +14,11 @@ env/
 *.alt.rou.xml
 *.sumo.xml
 
-# Simulation outputs & logs (keep benchmark CSVs and plots tracked)
+# Simulation outputs & logs (keep benchmark CSVs, plots, and trained checkpoints tracked)
 results/logs/tb_*/
 results/logs/*_monitor*
-results/checkpoints/*.zip
-results/checkpoints/*.pt
-results/checkpoints/*.npz
+!results/checkpoints/
+!results/checkpoints/**
 
 # OS & IDE
 .vscode/

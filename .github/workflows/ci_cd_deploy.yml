@@ -41,18 +41,47 @@ jobs:
           netgenerate --grid --grid.number=2 --grid.length=250 --grid.attach-length=250 --default.lanenumber=2 --tls.guess=true --tls.default-type=static -o nets/2x2/grid_2x2.net.xml
           netgenerate --grid --grid.number=4 --grid.length=250 --grid.attach-length=250 --default.lanenumber=2 --tls.guess=true --tls.default-type=static -o nets/4x4/grid_4x4.net.xml
 
-      - name: Run Flask & Geometry Smoke Test
+      - name: Run Flask, Geometry & 5-Step Simulation Smoke Test
         run: |
-          python -c "
-          from dashboard.flask_app import app
+          python - << 'EOF'
+          import json
+          from dashboard.flask_app import app, ensure_sumo_assets
+
+          ensure_sumo_assets()
           client = app.test_client()
-          assert client.get('/').status_code == 200, 'GET / failed'
-          assert client.get('/api/meta').status_code == 200, 'GET /api/meta failed'
-          for g in ('1x1', '2x2', '4x4'):
-              resp = client.get(f'/api/geometry/{g}')
-              assert resp.status_code == 200, f'GET /api/geometry/{g} failed: {resp.data}'
-          print('All Flask & SUMO geometry smoke tests passed!')
-          "
+
+          assert client.get("/").status_code == 200, "GET / failed"
+          assert client.get("/api/meta").status_code == 200, "GET /api/meta failed"
+
+          for g in ("1x1", "2x2", "4x4"):
+              resp = client.get(f"/api/geometry/{g}")
+              assert resp.status_code == 200, f"GET /api/geometry/{g} failed: {resp.data}"
+              geom = resp.get_json()
+              assert "error" not in geom, f"Geometry error for {g}: {geom}"
+              assert len(geom.get("lanes", [])) > 0, f"No lanes for {g}"
+              assert len(geom.get("junctions", [])) > 0, f"No junctions for {g}"
+
+          stream_resp = client.get(
+              "/api/stream?grid=1x1&scenario=uniform&agent=Fixed-Time&max_steps=60&speed=10",
+              buffered=False,
+          )
+          assert stream_resp.status_code == 200, "GET /api/stream failed"
+          frames = []
+          for raw in stream_resp.response:
+              line = raw.decode("utf-8").strip()
+              if not line.startswith("data: "):
+                  continue
+              frame = json.loads(line[6:])
+              assert "error" not in frame, f"Stream error: {frame}"
+              assert "signals" in frame and "metrics" in frame
+              frames.append(frame)
+              if len(frames) >= 5:
+                  break
+          stream_resp.close()
+          client.post("/api/stop")
+          assert len(frames) == 5, f"Expected 5 SSE frames, got {len(frames)}"
+          print("All Flask, SUMO geometry, and 5-step /api/stream smoke tests passed!")
+          EOF
 
   deploy-hf-space:
     needs: ci-test

@@ -26,6 +26,9 @@ except Exception:
     spaces = None  # type: ignore[assignment]
 
 from dashboard.flask_app import app as flask_app
+from dashboard.flask_app import ensure_sumo_assets
+
+ensure_sumo_assets()
 
 
 def _noop_gpu(fn):  # type: ignore[no-untyped-def]

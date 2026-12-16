@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -24,7 +25,139 @@ app = Flask(__name__, template_folder="templates", static_folder="static")
 simulator = LiveSumoSimulator(project_root=PROJECT_ROOT)
 HAS_LIBSUMO = importlib.util.find_spec("libsumo") is not None
 _STATE_LOCK = threading.Lock()
+_ASSET_LOCK = threading.Lock()
 _ACTIVE_STOP_EVENT = threading.Event()
+
+
+def ensure_sumo_assets() -> None:
+    """Idempotently generate any missing 1x1, 2x2, or 4x4 SUMO networks and routes."""
+    if Path("/usr/share/sumo").exists() and not os.environ.get("SUMO_HOME"):
+        os.environ["SUMO_HOME"] = "/usr/share/sumo"
+    sumo_home = os.environ.get("SUMO_HOME", "/usr/share/sumo")
+    sumo_tools = os.path.join(sumo_home, "tools")
+    if Path(sumo_tools).exists() and sumo_tools not in sys.path:
+        sys.path.append(sumo_tools)
+
+    required_1x1 = [
+        PROJECT_ROOT / "nets" / "1x1" / "single.net.xml",
+        PROJECT_ROOT / "nets" / "1x1" / "uniform.rou.xml",
+        PROJECT_ROOT / "nets" / "1x1" / "bursty.rou.xml",
+        PROJECT_ROOT / "nets" / "1x1" / "rush_hour.rou.xml",
+        PROJECT_ROOT / "nets" / "1x1" / "weibull_burr.rou.xml",
+    ]
+    required_2x2 = [
+        PROJECT_ROOT / "nets" / "2x2" / "grid_2x2.net.xml",
+        PROJECT_ROOT / "nets" / "2x2" / "uniform_2x2.rou.xml",
+        PROJECT_ROOT / "nets" / "2x2" / "rush_hour_2x2.rou.xml",
+        PROJECT_ROOT / "nets" / "2x2" / "grid_2x2.sumocfg",
+    ]
+    required_4x4 = [
+        PROJECT_ROOT / "nets" / "4x4" / "grid_4x4.net.xml",
+        PROJECT_ROOT / "nets" / "4x4" / "uniform_4x4.rou.xml",
+        PROJECT_ROOT / "nets" / "4x4" / "rush_hour_4x4.rou.xml",
+        PROJECT_ROOT / "nets" / "4x4" / "grid_4x4.sumocfg",
+    ]
+
+    if all(p.exists() for p in (*required_1x1, *required_2x2, *required_4x4)):
+        return
+
+    with _ASSET_LOCK:
+        # 1x1 network & routes
+        net_1x1 = PROJECT_ROOT / "nets" / "1x1" / "single.net.xml"
+        net_1x1.parent.mkdir(parents=True, exist_ok=True)
+        if not net_1x1.exists():
+            subprocess.run(
+                [
+                    "netgenerate",
+                    "--grid",
+                    "--grid.number=3",
+                    "--grid.length=250",
+                    "--default.lanenumber=2",
+                    "--tls.guess=true",
+                    "--tls.default-type=static",
+                    "-o",
+                    str(net_1x1),
+                ],
+                check=True,
+            )
+
+        random_trips = Path(sumo_home) / "tools" / "randomTrips.py"
+        uniform_1x1 = PROJECT_ROOT / "nets" / "1x1" / "uniform.rou.xml"
+        if not uniform_1x1.exists():
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(random_trips),
+                    "-n",
+                    str(net_1x1),
+                    "-r",
+                    str(uniform_1x1),
+                    "-e",
+                    "3600",
+                    "--period",
+                    "1.5",
+                    "--fringe-factor",
+                    "10",
+                    "--seed",
+                    "42",
+                    "--validate",
+                ],
+                check=True,
+            )
+
+        bursty_1x1 = PROJECT_ROOT / "nets" / "1x1" / "bursty.rou.xml"
+        if not bursty_1x1.exists():
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(random_trips),
+                    "-n",
+                    str(net_1x1),
+                    "-r",
+                    str(bursty_1x1),
+                    "-e",
+                    "3600",
+                    "--binomial",
+                    "4",
+                    "--period",
+                    "1.2",
+                    "--fringe-factor",
+                    "10",
+                    "--seed",
+                    "42",
+                    "--validate",
+                ],
+                check=True,
+            )
+
+        rush_1x1 = PROJECT_ROOT / "nets" / "1x1" / "rush_hour.rou.xml"
+        if not rush_1x1.exists():
+            from scripts.generate_rush_hour import generate_rush_hour_routes
+
+            generate_rush_hour_routes(net_path=net_1x1, output_path=rush_1x1)
+
+        wb_1x1 = PROJECT_ROOT / "nets" / "1x1" / "weibull_burr.rou.xml"
+        if not wb_1x1.exists():
+            from scripts.generate_weibull_burr import generate_weibull_burr_routes
+
+            generate_weibull_burr_routes(net_path=net_1x1, output_path=wb_1x1)
+
+        # 2x2 and 4x4 networks & routes
+        if not all(p.exists() for p in required_2x2):
+            from scripts.generate_multi_networks import generate_grid
+
+            generate_grid("2x2", grid_number=2, scale_factor=1.0)
+
+        if not all(p.exists() for p in required_4x4):
+            from scripts.generate_multi_networks import generate_grid
+
+            generate_grid("4x4", grid_number=4, scale_factor=2.0)
+
+
+try:
+    ensure_sumo_assets()
+except Exception as _exc:
+    print(f"[flask_app] Warning: deferred SUMO asset generation: {_exc}")
 
 
 def _load_benchmarks() -> dict[str, list[dict[str, Any]]]:
@@ -96,6 +229,7 @@ def api_meta() -> Response:
 def api_geometry(grid: str) -> Response | tuple[Response, int]:
     """Return static SUMO road, lane, junction, and signal head geometry."""
     try:
+        ensure_sumo_assets()
         geom = simulator.get_network_geometry(grid)
         return jsonify(geom)
     except FileNotFoundError as exc:
@@ -107,6 +241,7 @@ def api_geometry(grid: str) -> Response | tuple[Response, int]:
 @app.get("/api/stream")
 def api_stream() -> Response:
     """Stream live 1-second SUMO frames over Server-Sent Events (SSE)."""
+    ensure_sumo_assets()
     grid = request.args.get("grid", "1x1")
     scenario = request.args.get("scenario", "uniform")
     agent = request.args.get("agent", "Fixed-Time")
