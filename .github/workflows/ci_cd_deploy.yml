@@ -61,16 +61,21 @@ jobs:
               assert len(geom.get("lanes", [])) > 0, f"No lanes for {g}"
               assert len(geom.get("junctions", [])) > 0, f"No junctions for {g}"
 
+          import sys
           from urllib.parse import quote
 
           test_matrix = [
               ("1x1", "Fixed-Time"),
+              ("1x1", "Tabular Q"),
               ("1x1", "DQN"),
               ("1x1", "PPO"),
+              ("1x1", "Genders-2016 (DTSE-2D-CNN-DQN)"),
               ("1x1", "Ours Improved (DTSE-1D-CNN-PPO)"),
               ("2x2", "Fixed-Time"),
+              ("2x2", "IPPO"),
               ("2x2", "MAPPO"),
               ("4x4", "Fixed-Time"),
+              ("4x4", "IPPO"),
               ("4x4", "MAPPO"),
           ]
           for g, ag in test_matrix:
@@ -78,24 +83,30 @@ jobs:
                   f"/api/stream?grid={g}&scenario=uniform&agent={quote(ag)}&max_steps=60&speed=10",
                   buffered=False,
               )
-              assert stream_resp.status_code == 200, f"GET /api/stream failed for {g}/{ag}"
+              if stream_resp.status_code != 200:
+                  print(f"GET /api/stream failed for {g}/{ag}: {stream_resp.status_code}")
+                  sys.exit(1)
               frames = []
               for raw in stream_resp.response:
                   line = raw.decode("utf-8").strip()
                   if not line.startswith("data: "):
                       continue
                   frame = json.loads(line[6:])
-                  assert "error" not in frame, f"Stream error for {g}/{ag}: {frame}"
+                  if "error" in frame:
+                      print(f"Stream error for {g}/{ag}: {frame}")
+                      sys.exit(1)
                   assert "signals" in frame and "metrics" in frame
                   frames.append(frame)
-                  if len(frames) >= 3:
+                  if len(frames) >= 5:
                       break
               stream_resp.close()
               client.post("/api/stop")
-              assert len(frames) >= 3, f"Expected >=3 SSE frames for {g}/{ag}, got {len(frames)}"
-              print(f"Verified 3+ SSE steps for {g} / {ag}")
+              if len(frames) < 5:
+                  print(f"Expected 5 SSE frames for {g}/{ag}, got {len(frames)}")
+                  sys.exit(1)
+              print(f"Verified 5 SSE steps for {g} / {ag}")
 
-          print("All Flask, SUMO geometry, and multi-grid /api/stream smoke tests passed!")
+          print("All Flask, SUMO geometry, and 12-case 5-step /api/stream smoke tests passed!")
           EOF
 
   deploy-hf-space:

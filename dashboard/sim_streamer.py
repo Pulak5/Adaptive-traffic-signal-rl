@@ -151,6 +151,30 @@ class LiveSumoSimulator:
         }
 
     @staticmethod
+    def _purge_stale_traci() -> None:
+        """Close and remove any leftover TraCI connections across traci/traci.main."""
+        try:
+            import traci  # type: ignore[import-not-found]
+        except Exception:
+            return
+        try:
+            import traci.main  # type: ignore[import-not-found]
+
+            mods = (traci, traci.main)
+        except Exception:
+            mods = (traci,)
+        for mod in mods:
+            conns = getattr(mod, "_connections", None)
+            if isinstance(conns, dict):
+                for lbl in list(conns.keys()):
+                    try:
+                        traci.switch(lbl)
+                        traci.close()
+                    except Exception:
+                        pass
+                    conns.pop(lbl, None)
+
+    @staticmethod
     def _open_sumo(sumocfg: Path, route_file: Path, use_libsumo: bool, label: str) -> Any:
         """Start headless SUMO via lazy-imported libsumo with traci fallback."""
         sumo_args = [
@@ -313,22 +337,27 @@ class LiveSumoSimulator:
     ) -> Generator[dict[str, Any], None, None]:
         """Stream 1-second simulation frames for any grid and controller."""
         sumocfg, route_file = self.resolve_paths(grid, scenario)
-        controller, use_libsumo = self._load_agent(grid, agent_name)
+        controller, _ = self._load_agent(grid, agent_name)
+        use_libsumo = False
         cancel = stop_event or threading.Event()
 
         with _SUMO_LOCK:
-            if grid == "1x1" and agent_name in ("Fixed-Time", "Max-Pressure"):
-                yield from self._stream_1x1_baseline(
-                    sumocfg, route_file, controller, use_libsumo, max_steps, step_delay_ms, cancel
-                )
-            elif grid == "1x1":
-                yield from self._stream_1x1_rl(
-                    sumocfg, route_file, agent_name, controller, use_libsumo, max_steps, step_delay_ms, cancel
-                )
-            else:
-                yield from self._stream_multi(
-                    sumocfg, route_file, agent_name, controller, use_libsumo, max_steps, step_delay_ms, cancel
-                )
+            self._purge_stale_traci()
+            try:
+                if grid == "1x1" and agent_name in ("Fixed-Time", "Max-Pressure"):
+                    yield from self._stream_1x1_baseline(
+                        sumocfg, route_file, controller, use_libsumo, max_steps, step_delay_ms, cancel
+                    )
+                elif grid == "1x1":
+                    yield from self._stream_1x1_rl(
+                        sumocfg, route_file, agent_name, controller, use_libsumo, max_steps, step_delay_ms, cancel
+                    )
+                else:
+                    yield from self._stream_multi(
+                        sumocfg, route_file, agent_name, controller, use_libsumo, max_steps, step_delay_ms, cancel
+                    )
+            finally:
+                self._purge_stale_traci()
 
     def _stream_1x1_baseline(
         self,

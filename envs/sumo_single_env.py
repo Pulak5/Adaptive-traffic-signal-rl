@@ -156,18 +156,19 @@ class SingleIntersectionEnv(gym.Env):
         binary = "sumo-gui" if self.use_gui else "sumo"
         sumo_cmd = [binary, *sumo_args]
         self._close_sumo()
+        self._label = f"single_{next(_LABEL_COUNTER)}_{uuid.uuid4().hex[:8]}"
         traci.start(sumo_cmd, label=self._label)
         return traci.getConnection(self._label)
 
     def _discover_network(self) -> None:
         """Connect to SUMO to discover TLS phases, lanes, and spaces."""
         conn = self._open_sumo(seed=42)
-        self._extract_tls_metadata(conn)
-        if self.use_gui or (not self.use_libsumo) or (not self._libsumo_active):
+        try:
             self.conn = conn
-            self._close_sumo()
-        else:
-            self.conn = conn
+            self._extract_tls_metadata(conn)
+        finally:
+            if self.use_gui or (not self.use_libsumo) or (not self._libsumo_active):
+                self._close_sumo()
 
     def _extract_tls_metadata(self, conn: Any) -> None:
         """Extract TLS ID, green phases, incoming lanes, and Gym spaces."""
@@ -407,23 +408,33 @@ class SingleIntersectionEnv(gym.Env):
 
     def _close_sumo(self) -> None:
         """Idempotently close any active SUMO/TraCI connection for this instance."""
-        if self.conn is not None:
+        label = getattr(self, "_label", None)
+        conn = getattr(self, "conn", None)
+        self.conn = None
+        self._libsumo_active = False
+
+        if conn is not None:
             try:
-                self.conn.close()
+                conn.close()
             except Exception:
                 pass
-            finally:
-                self.conn = None
-                self._libsumo_active = False
 
-        if traci is not None:
-            conns = getattr(traci, "_connections", {})
-            if self._label in conns:
-                try:
-                    conns[self._label].close()
-                except Exception:
-                    pass
-                conns.pop(self._label, None)
+        if label and traci is not None:
+            try:
+                import traci.main  # type: ignore[import-not-found]
+
+                mods = (traci, traci.main)
+            except Exception:
+                mods = (traci,)
+            for mod in mods:
+                conns = getattr(mod, "_connections", None)
+                if isinstance(conns, dict) and label in conns:
+                    try:
+                        traci.switch(label)
+                        traci.close()
+                    except Exception:
+                        pass
+                    conns.pop(label, None)
 
     def close(self) -> None:
         """Close the active SUMO connection safely."""

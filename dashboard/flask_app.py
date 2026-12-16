@@ -288,13 +288,22 @@ def _cleanup_stale_traci_connections() -> None:
         import traci  # type: ignore[import-not-found]
     except Exception:
         return
-    conns = getattr(traci, "_connections", {})
-    for lbl in list(conns.keys()):
-        try:
-            conns[lbl].close()
-        except Exception:
-            pass
-        conns.pop(lbl, None)
+    try:
+        import traci.main  # type: ignore[import-not-found]
+
+        mods = (traci, traci.main)
+    except Exception:
+        mods = (traci,)
+    for mod in mods:
+        conns = getattr(mod, "_connections", None)
+        if isinstance(conns, dict):
+            for lbl in list(conns.keys()):
+                try:
+                    traci.switch(lbl)
+                    traci.close()
+                except Exception:
+                    pass
+                conns.pop(lbl, None)
 
 
 @app.post("/api/stop")
