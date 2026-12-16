@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import functools
+import itertools
 import math
 import os
 import sys
 from pathlib import Path
 from typing import Any
+import uuid
 
 import numpy as np
 from gymnasium import spaces
@@ -17,6 +19,8 @@ try:
     import traci  # type: ignore[import-not-found]
 except ImportError:
     traci = None
+
+_LABEL_COUNTER = itertools.count(1)
 
 
 class MultiIntersectionEnv(ParallelEnv):
@@ -70,7 +74,7 @@ class MultiIntersectionEnv(ParallelEnv):
         self.use_gui = use_gui
         self.use_libsumo = use_libsumo
 
-        self._label = f"multi_{os.getpid()}_{id(self)}"
+        self._label = f"multi_{next(_LABEL_COUNTER)}_{uuid.uuid4().hex[:6]}"
         self.conn: Any = None
         self._libsumo_active = False
 
@@ -151,6 +155,7 @@ class MultiIntersectionEnv(ParallelEnv):
                 "Ensure SUMO and its Python bindings are installed."
             )
         binary = "sumo-gui" if self.use_gui else "sumo"
+        self._close_sumo()
         traci.start([binary, *sumo_args], label=self._label)
         return traci.getConnection(self._label)
 
@@ -159,10 +164,8 @@ class MultiIntersectionEnv(ParallelEnv):
         conn = self._open_sumo(seed=42)
         self._extract_topology(conn)
         if self.use_gui or (not self.use_libsumo) or (not self._libsumo_active):
-            try:
-                conn.close()
-            except Exception:
-                pass
+            self.conn = conn
+            self._close_sumo()
         else:
             self.conn = conn
 
@@ -517,8 +520,8 @@ class MultiIntersectionEnv(ParallelEnv):
             "total_steps": int(self.sim_step),
         }
 
-    def close(self) -> None:
-        """Close the active SUMO connection safely."""
+    def _close_sumo(self) -> None:
+        """Idempotently close any active SUMO/TraCI connection for this instance."""
         if self.conn is not None:
             try:
                 self.conn.close()
@@ -527,3 +530,17 @@ class MultiIntersectionEnv(ParallelEnv):
             finally:
                 self.conn = None
                 self._libsumo_active = False
+
+        if traci is not None and self._label in getattr(traci, "_connections", {}):
+            try:
+                traci.getConnection(self._label).close()
+            except Exception:
+                pass
+
+    def close(self) -> None:
+        """Close the active SUMO connection safely."""
+        self._close_sumo()
+
+    def __del__(self) -> None:
+        """Ensure SUMO connection is cleaned up on garbage collection."""
+        self._close_sumo()

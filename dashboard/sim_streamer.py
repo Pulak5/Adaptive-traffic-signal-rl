@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import sys
@@ -9,6 +10,7 @@ import threading
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
+import uuid
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -28,6 +30,7 @@ from agents.multi_baselines import MultiFixedTimePolicy, MultiMaxPressurePolicy
 from evaluation.metrics import TrafficMetricsTracker
 
 _SUMO_LOCK = threading.Lock()
+_STREAM_LABEL_COUNTER = itertools.count(1)
 
 
 class LiveSumoSimulator:
@@ -176,6 +179,11 @@ class LiveSumoSimulator:
 
         import traci  # type: ignore[import-not-found]
 
+        if label in getattr(traci, "_connections", {}):
+            try:
+                traci.getConnection(label).close()
+            except Exception:
+                pass
         traci.start(["sumo", *sumo_args], label=label)
         return traci.getConnection(label)
 
@@ -332,7 +340,8 @@ class LiveSumoSimulator:
     ) -> Generator[dict[str, Any], None, None]:
         """Stream 1x1 Fixed-Time or Max-Pressure tick by tick."""
         tracker = TrafficMetricsTracker()
-        conn = self._open_sumo(sumocfg, route_file, use_libsumo, f"live_1x1_{id(tracker)}")
+        label = f"live_1x1_{next(_STREAM_LABEL_COUNTER)}_{uuid.uuid4().hex[:6]}"
+        conn = self._open_sumo(sumocfg, route_file, use_libsumo, label)
         try:
             tls_ids = sorted(list(conn.trafficlight.getIDList()))
             for sim_step in range(max_steps):

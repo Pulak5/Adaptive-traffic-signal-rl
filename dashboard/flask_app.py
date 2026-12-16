@@ -272,6 +272,7 @@ def api_stream() -> Response:
                     break
                 yield f"data: {json.dumps(frame)}\n\n"
         except Exception as exc:
+            _cleanup_stale_traci_connections()
             yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
 
     headers = {
@@ -281,11 +282,26 @@ def api_stream() -> Response:
     return Response(event_stream(), mimetype="text/event-stream", headers=headers)
 
 
+def _cleanup_stale_traci_connections() -> None:
+    """Close any leftover TraCI connections on stream stop or error."""
+    try:
+        import traci  # type: ignore[import-not-found]
+    except Exception:
+        return
+    conns = getattr(traci, "_connections", {})
+    for lbl in list(conns.keys()):
+        try:
+            traci.getConnection(lbl).close()
+        except Exception:
+            pass
+
+
 @app.post("/api/stop")
 def api_stop() -> Response:
     """Stop the currently active SUMO simulation stream."""
     with _STATE_LOCK:
         _ACTIVE_STOP_EVENT.set()
+    _cleanup_stale_traci_connections()
     return jsonify({"status": "stopped"})
 
 
