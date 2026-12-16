@@ -1,0 +1,90 @@
+name: CI Test & Deploy to Hugging Face Space
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+jobs:
+  ci-test:
+    runs-on: ubuntu-latest
+    env:
+      SUMO_HOME: /usr/share/sumo
+      PYTHONPATH: ".:/usr/share/sumo/tools"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Eclipse SUMO
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sumo sumo-tools
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Generate test SUMO networks
+        run: |
+          mkdir -p nets/1x1 nets/2x2 nets/4x4
+          netgenerate --grid --grid.number=3 --grid.length=250 --default.lanenumber=2 --tls.guess=true --tls.default-type=static -o nets/1x1/single.net.xml
+          netgenerate --grid --grid.number=2 --grid.length=250 --grid.attach-length=250 --default.lanenumber=2 --tls.guess=true --tls.default-type=static -o nets/2x2/grid_2x2.net.xml
+          netgenerate --grid --grid.number=4 --grid.length=250 --grid.attach-length=250 --default.lanenumber=2 --tls.guess=true --tls.default-type=static -o nets/4x4/grid_4x4.net.xml
+
+      - name: Run Flask & Geometry Smoke Test
+        run: |
+          python -c "
+          from dashboard.flask_app import app
+          client = app.test_client()
+          assert client.get('/').status_code == 200, 'GET / failed'
+          assert client.get('/api/meta').status_code == 200, 'GET /api/meta failed'
+          for g in ('1x1', '2x2', '4x4'):
+              resp = client.get(f'/api/geometry/{g}')
+              assert resp.status_code == 200, f'GET /api/geometry/{g} failed: {resp.data}'
+          print('All Flask & SUMO geometry smoke tests passed!')
+          "
+
+  deploy-hf-space:
+    needs: ci-test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config user.name "Pulak5"
+          git config user.email "pulak5@users.noreply.github.com"
+
+      - name: Prepare hf-deploy branch with Space YAML header
+        run: |
+          git checkout -B hf-deploy
+          python -c "
+          from pathlib import Path
+          header = '---\ntitle: Adaptive Traffic Signal Control\nsdk: gradio\napp_file: app.py\n---\n\n'
+          readme = Path('README.md')
+          content = readme.read_text(encoding='utf-8')
+          if not content.startswith('---\n'):
+              readme.write_text(header + content, encoding='utf-8')
+          "
+          git add README.md
+          git commit -m "chore: configure HF Space YAML frontmatter for deploy"
+
+      - name: Force push to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          git push --force "https://Pulak15:${HF_TOKEN}@huggingface.co/spaces/Pulak15/atsc-live-demo" hf-deploy:main
