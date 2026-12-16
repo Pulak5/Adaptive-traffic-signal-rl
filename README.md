@@ -1,5 +1,7 @@
 # Adaptive Traffic Signal Control — City-Scale Traffic Optimization
 
+[![Live Interactive Demo](https://img.shields.io/badge/🤗%20Live%20Demo-ATSC%20SUMO%20Dashboard-blue?style=for-the-badge)](https://pulak15-atsc-live-demo.hf.space)
+
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![SUMO](https://img.shields.io/badge/Eclipse%20SUMO-1.18%2B-228B22)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white)
@@ -7,6 +9,8 @@
 ![PettingZoo](https://img.shields.io/badge/PettingZoo-1.24%2B-6B4C9A)
 ![Flask](https://img.shields.io/badge/Flask-3.0%2B-000000?logo=flask&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+> **Live Interactive Cloud Demo:** Launch the real-time SUMO + RL/MARL traffic simulator directly in your browser at **[pulak15-atsc-live-demo.hf.space](https://pulak15-atsc-live-demo.hf.space)** (or view the Space hub & build logs at **[huggingface.co/spaces/Pulak15/atsc-live-demo](https://huggingface.co/spaces/Pulak15/atsc-live-demo)**). *(Note: If the free Space is sleeping after inactivity, allow ~30–60 seconds for cold startup.)*
 
 End-to-end Reinforcement Learning and Multi-Agent Reinforcement Learning (MARL) framework for Adaptive Traffic Signal Control (ATSC) in **Eclipse SUMO**. The project scales from a single 4-way intersection (`1x1`) to interconnected `2x2` (4 intersections) and `4x4` (16 intersections) urban road networks, benchmarked against analytical **Fixed-Time** and **Max-Pressure** controllers and served through a real-time **Flask + HTML5 Canvas** simulation dashboard.
 
@@ -233,6 +237,11 @@ https://github.com/Pulak5/Adaptive-traffic-signal-rl/raw/main/results/plots/real
 
 ```text
 Adaptive-traffic-signal-rl/
+├── .github/
+│   └── workflows/
+│       └── ci_cd_deploy.yml     # GitHub Actions CI smoke tests & HF Space deploy
+├── app.py                       # Hugging Face Spaces ASGI/WSGI bridge (FastAPI/Gradio)
+├── packages.txt                 # System packages for HF Spaces (sumo, sumo-tools)
 ├── agents/
 │   ├── fixed_time.py            # 1x1 Fixed-Time baseline controller
 │   ├── max_pressure.py          # 1x1 Max-Pressure backpressure controller
@@ -345,13 +354,21 @@ python scripts/train_marl.py --grid 4x4 --algo mappo --timesteps 150000 --seed 4
 python scripts/evaluate_marl.py --grid 4x4
 ```
 
-### 5. Launch the Flask Live Simulation Dashboard
+### 5. Flask Web Dashboard (Cloud & Local)
+
+- **Live Cloud URL:** [https://pulak15-atsc-live-demo.hf.space](https://pulak15-atsc-live-demo.hf.space)
+- **Local Run Command:**
 
 ```bash
 PYTHONPATH=. python dashboard/flask_app.py
 ```
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser to run live animated simulations with interactive zoom/pan, junction focus, real-time telemetry charts, and benchmark exploration.
+
+#### Automated CI/CD Deployment (`GitHub Actions` → `Hugging Face Spaces`)
+
+- **CI Smoke Testing (`ci-test`):** Every push to `main` installs `sumo` + `sumo-tools` on Ubuntu and validates `/`, `/api/meta`, and `/api/geometry/{1x1,2x2,4x4}`.
+- **Automated Space Deployment (`deploy-hf-space`):** Uses `huggingface_hub.HfApi.upload_folder` to sync code, 300-DPI plots, and trained checkpoints to `Pulak15/atsc-live-demo`, where `app.py` bridges Flask + SSE streaming onto Hugging Face Spaces via `a2wsgi.WSGIMiddleware` and FastAPI/Gradio.
 
 ### 6. Real-World Video Inference & Benchmark
 
