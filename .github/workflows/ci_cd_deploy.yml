@@ -61,30 +61,53 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Configure git identity
-        run: |
-          git config user.name "Pulak5"
-          git config user.email "pulak5@users.noreply.github.com"
+      - name: Install huggingface_hub
+        run: pip install --quiet huggingface_hub
 
-      - name: Prepare hf-deploy branch with Space YAML header
-        run: |
-          git checkout -B hf-deploy
-          python -c "
-          from pathlib import Path
-          header = '---\ntitle: Adaptive Traffic Signal Control\nsdk: gradio\napp_file: app.py\n---\n\n'
-          readme = Path('README.md')
-          content = readme.read_text(encoding='utf-8')
-          if not content.startswith('---\n'):
-              readme.write_text(header + content, encoding='utf-8')
-          "
-          git add README.md
-          git commit -m "chore: configure HF Space YAML frontmatter for deploy"
-
-      - name: Force push to Hugging Face Space
+      - name: Upload repository to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          git push --force "https://Pulak15:${HF_TOKEN}@huggingface.co/spaces/Pulak15/atsc-live-demo" hf-deploy:main
+          python - << 'EOF'
+          import os
+          import textwrap
+          from pathlib import Path
+          from huggingface_hub import HfApi
+
+          header = textwrap.dedent("""\
+              ---
+              title: Adaptive Traffic Signal Control
+              emoji: 🚦
+              colorFrom: blue
+              colorTo: indigo
+              sdk: gradio
+              app_file: app.py
+              pinned: false
+              ---
+
+          """)
+          readme = Path("README.md")
+          content = readme.read_text(encoding="utf-8")
+          if not content.startswith("---\n"):
+              readme.write_text(header + content, encoding="utf-8")
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.upload_folder(
+              folder_path=".",
+              repo_id="Pulak15/atsc-live-demo",
+              repo_type="space",
+              commit_message="Deploy ATSC Flask + SUMO live dashboard from GitHub Actions",
+              ignore_patterns=[
+                  ".git/*",
+                  ".github/*",
+                  "**/__pycache__/*",
+                  "*.pyc",
+                  "*.mp4",
+                  "*.avi",
+                  "data/*",
+                  "results/videos/*",
+              ],
+              delete_patterns="*",
+          )
+          EOF
