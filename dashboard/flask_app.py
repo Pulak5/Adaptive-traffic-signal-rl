@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
@@ -21,6 +22,7 @@ from dashboard.sim_streamer import LiveSumoSimulator
 app = Flask(__name__, template_folder="templates", static_folder="static")
 
 simulator = LiveSumoSimulator(project_root=PROJECT_ROOT)
+HAS_LIBSUMO = importlib.util.find_spec("libsumo") is not None
 _STATE_LOCK = threading.Lock()
 _ACTIVE_STOP_EVENT = threading.Event()
 
@@ -85,6 +87,7 @@ def api_meta() -> Response:
             "agents": agents_by_grid,
             "checkpoints": checkpoints,
             "benchmarks": _load_benchmarks(),
+            "sumo_backend": "libsumo" if HAS_LIBSUMO else "traci",
         }
     )
 

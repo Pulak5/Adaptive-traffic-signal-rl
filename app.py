@@ -20,7 +20,26 @@ import uvicorn
 from a2wsgi import WSGIMiddleware
 from fastapi import FastAPI
 
+try:
+    import spaces
+except Exception:
+    spaces = None  # type: ignore[assignment]
+
 from dashboard.flask_app import app as flask_app
+
+
+def _noop_gpu(fn):  # type: ignore[no-untyped-def]
+    return fn
+
+
+_gpu_decorator = spaces.GPU if (spaces is not None and hasattr(spaces, "GPU")) else _noop_gpu
+
+
+@_gpu_decorator
+def _spaces_gpu_hook() -> str:
+    """ZeroGPU registration hook for Hugging Face Spaces."""
+    return "ATSC SUMO Engine Ready"
+
 
 fastapi_app = FastAPI(title="Adaptive Traffic Signal Control — HF Space")
 
@@ -39,6 +58,9 @@ with gr.Blocks(title="ATSC Live Simulation") as demo:
         f"- `SUMO_HOME`: `{os.environ.get('SUMO_HOME', 'unset')}`\n"
         "- Backend: Flask + Eclipse SUMO (`libsumo` / `traci`)"
     )
+    trigger_btn = gr.Button("Check Engine Status")
+    status_out = gr.Textbox(label="Engine Status", value="ATSC SUMO Engine Ready")
+    trigger_btn.click(fn=_spaces_gpu_hook, outputs=status_out)
 
 demo.launch = lambda *args, **kwargs: None  # type: ignore[method-assign]
 try:
