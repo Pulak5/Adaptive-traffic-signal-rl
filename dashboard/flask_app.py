@@ -20,6 +20,12 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from dashboard.sim_streamer import LiveSumoSimulator
 
+try:
+    import traci  # type: ignore[import-not-found]
+    import traci.main  # type: ignore[import-not-found]
+except ImportError:
+    traci = None
+
 app = Flask(__name__, template_folder="templates", static_folder="static")
 
 simulator = LiveSumoSimulator(project_root=PROJECT_ROOT)
@@ -284,16 +290,10 @@ def api_stream() -> Response:
 
 def _cleanup_stale_traci_connections() -> None:
     """Close any leftover TraCI connections on stream stop or error."""
-    try:
-        import traci  # type: ignore[import-not-found]
-    except Exception:
+    if traci is None:
         return
-    try:
-        import traci.main  # type: ignore[import-not-found]
-
-        mods = (traci, traci.main)
-    except Exception:
-        mods = (traci,)
+    traci_main = getattr(traci, "main", None)
+    mods = (traci, traci_main) if traci_main is not None else (traci,)
     for mod in mods:
         conns = getattr(mod, "_connections", None)
         if isinstance(conns, dict):

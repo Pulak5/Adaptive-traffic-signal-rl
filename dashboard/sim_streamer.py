@@ -24,6 +24,12 @@ if _sumo_tools not in sys.path:
 
 import sumolib  # type: ignore[import-not-found]
 
+try:
+    import traci  # type: ignore[import-not-found]
+    import traci.main  # type: ignore[import-not-found]
+except ImportError:
+    traci = None
+
 from agents.fixed_time import FixedTimeController
 from agents.max_pressure import MaxPressureController
 from agents.multi_baselines import MultiFixedTimePolicy, MultiMaxPressurePolicy
@@ -49,6 +55,14 @@ class LiveSumoSimulator:
         elif grid in ("2x2", "4x4"):
             sumocfg = self.project_root / "nets" / grid / f"grid_{grid}.sumocfg"
             route_file = self.project_root / "nets" / grid / f"{scenario}_{grid}.rou.xml"
+            if not route_file.exists():
+                for fallback_sc in ("rush_hour", "uniform"):
+                    candidate = (
+                        self.project_root / "nets" / grid / f"{fallback_sc}_{grid}.rou.xml"
+                    )
+                    if candidate.exists():
+                        route_file = candidate
+                        break
             net_file = self.project_root / "nets" / grid / f"grid_{grid}.net.xml"
         else:
             raise ValueError(f"Unsupported grid '{grid}'.")
@@ -153,16 +167,10 @@ class LiveSumoSimulator:
     @staticmethod
     def _purge_stale_traci() -> None:
         """Close and remove any leftover TraCI connections across traci/traci.main."""
-        try:
-            import traci  # type: ignore[import-not-found]
-        except Exception:
+        if traci is None:
             return
-        try:
-            import traci.main  # type: ignore[import-not-found]
-
-            mods = (traci, traci.main)
-        except Exception:
-            mods = (traci,)
+        traci_main = getattr(traci, "main", None)
+        mods = (traci, traci_main) if traci_main is not None else (traci,)
         for mod in mods:
             conns = getattr(mod, "_connections", None)
             if isinstance(conns, dict):
@@ -201,12 +209,14 @@ class LiveSumoSimulator:
             except Exception:
                 pass
 
-        import traci  # type: ignore[import-not-found]
+        if traci is None:
+            raise ImportError("traci could not be imported.")
 
         conns = getattr(traci, "_connections", {})
         if label in conns:
             try:
-                conns[label].close()
+                traci.switch(label)
+                traci.close()
             except Exception:
                 pass
             conns.pop(label, None)

@@ -17,6 +17,7 @@ from envs.dtse_builder import DTSEExtractor
 
 try:
     import traci  # type: ignore[import-not-found]
+    import traci.main  # type: ignore[import-not-found]
 except ImportError:
     traci = None
 
@@ -390,12 +391,8 @@ class DTSESingleIntersectionEnv(gym.Env):
                 pass
 
         if label and traci is not None:
-            try:
-                import traci.main  # type: ignore[import-not-found]
-
-                mods = (traci, traci.main)
-            except Exception:
-                mods = (traci,)
+            traci_main = getattr(traci, "main", None)
+            mods = (traci, traci_main) if traci_main is not None else (traci,)
             for mod in mods:
                 conns = getattr(mod, "_connections", None)
                 if isinstance(conns, dict) and label in conns:
