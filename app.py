@@ -6,13 +6,10 @@ import os
 import sys
 from pathlib import Path
 
-# Configure SUMO_HOME and tools path when running in Linux containers / HF Spaces
-if Path("/usr/share/sumo").exists() and not os.environ.get("SUMO_HOME"):
-    os.environ["SUMO_HOME"] = "/usr/share/sumo"
-
-sumo_tools = os.path.join(os.environ.get("SUMO_HOME", "/usr/share/sumo"), "tools")
-if Path(sumo_tools).exists() and sumo_tools not in sys.path:
-    sys.path.append(sumo_tools)
+os.environ["GRADIO_SSR_MODE"] = "false"
+os.environ.setdefault("SUMO_HOME", "/usr/share/sumo")
+if os.path.isdir("/usr/share/sumo/tools") and "/usr/share/sumo/tools" not in sys.path:
+    sys.path.append("/usr/share/sumo/tools")
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -27,6 +24,13 @@ from dashboard.flask_app import app as flask_app
 
 fastapi_app = FastAPI(title="Adaptive Traffic Signal Control — HF Space")
 
+
+@fastapi_app.get("/healthz")
+def healthz() -> dict[str, str]:
+    """Lightweight health check endpoint."""
+    return {"status": "ok"}
+
+
 with gr.Blocks(title="ATSC Live Simulation") as demo:
     gr.Markdown(
         "# Adaptive Traffic Signal Control (RL & MARL)\n"
@@ -36,10 +40,14 @@ with gr.Blocks(title="ATSC Live Simulation") as demo:
         "- Backend: Flask + Eclipse SUMO (`libsumo` / `traci`)"
     )
 
-fastapi_app = gr.mount_gradio_app(fastapi_app, demo, path="/gradio")
+demo.launch = lambda *args, **kwargs: None  # type: ignore[method-assign]
+try:
+    fastapi_app = gr.mount_gradio_app(fastapi_app, demo, path="/gradio", ssr_mode=False)
+except TypeError:
+    fastapi_app = gr.mount_gradio_app(fastapi_app, demo, path="/gradio")
+
 fastapi_app.mount("/", WSGIMiddleware(flask_app))
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", os.environ.get("GRADIO_SERVER_PORT", 7860)))
-    uvicorn.run(fastapi_app, host="0.0.0.0", port=port)
+    uvicorn.run(fastapi_app, host="0.0.0.0", port=int(os.environ.get("PORT", 7860)))
