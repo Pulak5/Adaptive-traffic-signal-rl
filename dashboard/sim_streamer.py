@@ -179,11 +179,13 @@ class LiveSumoSimulator:
 
         import traci  # type: ignore[import-not-found]
 
-        if label in getattr(traci, "_connections", {}):
+        conns = getattr(traci, "_connections", {})
+        if label in conns:
             try:
-                traci.getConnection(label).close()
+                conns[label].close()
             except Exception:
                 pass
+            conns.pop(label, None)
         traci.start(["sumo", *sumo_args], label=label)
         return traci.getConnection(label)
 

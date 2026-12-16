@@ -291,9 +291,10 @@ def _cleanup_stale_traci_connections() -> None:
     conns = getattr(traci, "_connections", {})
     for lbl in list(conns.keys()):
         try:
-            traci.getConnection(lbl).close()
+            conns[lbl].close()
         except Exception:
             pass
+        conns.pop(lbl, None)
 
 
 @app.post("/api/stop")

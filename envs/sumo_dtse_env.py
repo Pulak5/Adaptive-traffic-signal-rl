@@ -386,11 +386,14 @@ class DTSESingleIntersectionEnv(gym.Env):
                 self.conn = None
                 self._libsumo_active = False
 
-        if traci is not None and self._label in getattr(traci, "_connections", {}):
-            try:
-                traci.getConnection(self._label).close()
-            except Exception:
-                pass
+        if traci is not None:
+            conns = getattr(traci, "_connections", {})
+            if self._label in conns:
+                try:
+                    conns[self._label].close()
+                except Exception:
+                    pass
+                conns.pop(self._label, None)
 
     def close(self) -> None:
         """Close the active SUMO connection safely."""
